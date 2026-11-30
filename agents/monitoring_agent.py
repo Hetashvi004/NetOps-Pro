@@ -8,7 +8,9 @@ import time
 from pathlib import Path
 
 from agents.metrics_collector import collect_all_metrics
-
+from agents.service_monitor import collect_service_metrics
+from agents.network_monitor import collect_network_health
+from agents.http_monitor import collect_http_metrics
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
@@ -127,6 +129,12 @@ def run_agent(
 
             try:
                 metrics = collect_all_metrics()
+
+                metrics["service_health"] = collect_service_metrics()
+
+                metrics["network_health"] = collect_network_health()
+
+                metrics["http_health"] = collect_http_metrics()
 
                 metrics["agent"] = {
                     "collection_attempt": attempts,
