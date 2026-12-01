@@ -7,10 +7,8 @@ import threading
 import time
 from pathlib import Path
 
-from agents.metrics_collector import collect_all_metrics
-from agents.service_monitor import collect_service_metrics
-from agents.network_monitor import collect_network_health
-from agents.http_monitor import collect_http_metrics
+from agents.concurrent_collector import collect_concurrent_metrics
+from datetime import datetime, timezone
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
@@ -105,6 +103,56 @@ def save_snapshot(metrics: dict, output_path: Path) -> None:
         file.write(json.dumps(metrics) + "\n")
 
 
+def build_snapshot():
+    """Build a snapshot from concurrent collector results."""
+
+    result = collect_concurrent_metrics()
+
+    collectors = result["collectors"]
+
+    system = collectors["system_metrics"]
+
+    if system["success"]:
+        metrics = system["data"].copy()
+
+    else:
+        metrics = {
+            "schema_version": "1.0",
+            "system": None,
+            "cpu": None,
+            "memory": None,
+            "swap": None,
+            "disk": None,
+            "network": None,
+            "collected_at": datetime.now(
+                timezone.utc
+            ).isoformat(),
+            "collection_duration_seconds": None,
+        }
+
+    for name in (
+        "service_health",
+        "network_health",
+        "http_health",
+    ):
+        metrics[name] = collectors[name]["data"]
+
+    metrics["collection_summary"] = (
+        result["collection_summary"]
+    )
+
+    metrics["collector_status"] = {
+        name: {
+            key: value
+            for key, value in collector.items()
+            if key != "data"
+        }
+        for name, collector in collectors.items()
+    }
+
+    return metrics
+
+
 def run_agent(
     interval: int,
     output_path: Path,
@@ -128,13 +176,7 @@ def run_agent(
             attempts += 1
 
             try:
-                metrics = collect_all_metrics()
-
-                metrics["service_health"] = collect_service_metrics()
-
-                metrics["network_health"] = collect_network_health()
-
-                metrics["http_health"] = collect_http_metrics()
+                metrics = build_snapshot()
 
                 metrics["agent"] = {
                     "collection_attempt": attempts,
@@ -145,14 +187,22 @@ def run_agent(
 
                 successful += 1
 
+                summary = metrics["collection_summary"]
+
                 logger.info(
-                    "Snapshot %s | CPU: %.1f%% | "
-                    "Memory: %.1f%% | Disk: %.1f%%",
+                    "Snapshot %s | Collectors: %s/%s | "
+                    "Failed: %s | Duration: %.3fs",
                     attempts,
-                    metrics["cpu"]["usage_percent"],
-                    metrics["memory"]["usage_percent"],
-                    metrics["disk"]["usage_percent"],
+                    summary["successful_collectors"],
+                    summary["total_collectors"],
+                    summary["failed_collectors"],
+                    summary["total_duration_seconds"],
                 )
+
+                if summary["failed_collectors"] > 0:
+                    logger.warning(
+                        "Snapshot contains collector failures"
+                    )
 
             except Exception:
                 failed += 1
