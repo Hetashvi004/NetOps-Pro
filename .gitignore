@@ -16,3 +16,10 @@ reports/*.json
 *.log
 
 reports/*.jsonl
+
+# Python testing artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
