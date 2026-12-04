@@ -1,24 +1,26 @@
 # Python cache
 __pycache__/
 *.pyc
+*.pyo
 
 # Virtual environments
 venv/
 .venv/
 
-# Environment secrets
+# Environment variables
 .env
 
-# Generated reports
-reports/*.json
+# Generated monitoring reports
+reports/**/*.json
+reports/**/*.jsonl
 
 # Logs
 *.log
 
-reports/*.jsonl
-
-# Python testing artifacts
+# Pytest
 .pytest_cache/
+
+# Coverage reports
 .coverage
 .coverage.*
 htmlcov/

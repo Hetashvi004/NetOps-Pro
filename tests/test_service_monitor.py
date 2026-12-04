@@ -80,3 +80,33 @@ def test_service_timeout(mock_run):
 
     assert result["healthy"] is False
     assert result["error"] is not None
+
+
+from agents.service_monitor import collect_service_metrics
+
+
+@patch("agents.service_monitor.check_service")
+def test_service_metrics_aggregation(mock_service):
+
+    mock_service.side_effect = [
+        {
+            "service": "ssh",
+            "healthy": True,
+        },
+        {
+            "service": "docker",
+            "healthy": False,
+        },
+    ]
+
+    result = collect_service_metrics(
+        services=["ssh", "docker"]
+    )
+
+    assert result["total_services"] == 2
+
+    assert result["healthy_services"] == 1
+
+    assert result["unhealthy_services"] == 1
+
+    assert len(result["services"]) == 2
