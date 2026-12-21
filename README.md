@@ -1,4 +1,3 @@
-
 # NetOps-Pro
 
 ### Distributed Infrastructure Reliability Platform
@@ -11,18 +10,11 @@
 
 ## Overview
 
-NetOps-Pro is an infrastructure monitoring and reliability
-engineering platform designed to automate system health
-monitoring, network diagnostics, service availability checks,
-and application monitoring.
+NetOps-Pro is an infrastructure monitoring and reliability engineering platform designed to automate system health monitoring, network diagnostics, service availability checks, and application monitoring.
 
-The project applies Site Reliability Engineering (SRE)
-principles to build a modular, resilient, scalable and
-testable monitoring platform.
+The project applies Site Reliability Engineering (SRE) principles to build a modular, resilient, scalable and testable monitoring platform. The current implementation provides a single-host monitoring agent, forming the foundation for future distributed infrastructure monitoring.
 
-The current implementation provides a single-host monitoring
-agent, forming the foundation for future distributed
-infrastructure monitoring.
+**Current release:** `v0.1.0` (Week 1). **Development:** Week 2 configuration management, targeting `v0.2.0`. The YAML features documented below describe the Day 8 development implementation; regression verification is pending.
 
 ## Project Objectives
 
@@ -40,19 +32,14 @@ infrastructure monitoring.
 
 - CPU utilization
 - Memory and swap utilization
-- Disk utilization
-- Disk I/O statistics
-- System uptime
-- System load averages
+- Disk utilization and disk I/O statistics
+- System uptime and load averages
 - Network interface statistics
 
 ### Service Monitoring
 
 - Linux systemd service health
-- SSH service monitoring
-- Docker service monitoring
-- Cron service monitoring
-- NetworkManager monitoring
+- SSH, Docker, Cron and NetworkManager monitoring
 
 ### Network Monitoring
 
@@ -64,56 +51,59 @@ infrastructure monitoring.
 
 ### Application Monitoring
 
-- HTTP endpoint availability
-- HTTP response status
+- HTTP endpoint availability and response status
 - Response latency
-- Application failure detection
-- Application recovery detection
+- Application failure and recovery detection
 
 ### Reliability Engineering
 
-- Concurrent metric collection
-- ThreadPoolExecutor
+- Concurrent metric collection using ThreadPoolExecutor
 - Collector-level failure isolation
-- Exponential backoff
-- Randomized retry jitter
-- Graceful shutdown
-- Exception handling
-- Structured logging
+- Exponential backoff and randomized retry jitter
+- Graceful shutdown and exception handling
+- Structured text logging
+
+### Configuration Management (Week 2)
+
+- YAML-based agent configuration
+- Configurable collection interval, attempt count and output path
+- Configuration schema versioning and default values
+- Explicit command-line overrides
+- Safe YAML parsing and fail-fast validation
+- Project-relative YAML output paths
 
 ### Automated Testing
 
-- Unit testing
-- Mocking and fixtures
-- Failure simulation
-- Regression testing
-- Statement and branch coverage
+- Unit testing, mocking and fixtures
+- Failure simulation and regression testing
+- Statement and branch coverage reporting
 - Monitoring lifecycle testing
+- Configuration validation and precedence tests (Week 2)
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[Monitoring Agent] --> B[Concurrent Collector]
-
+    Y[YAML Configuration] --> L[Configuration Loader]
+    CLI[Command-line Arguments] --> L
+    DEF[Application Defaults] --> L
+    L --> A[Monitoring Agent]
+    A --> B[Concurrent Collector]
     B --> R[Retry and Failure Isolation]
-
     R --> C[System Metrics]
     R --> D[Service Monitoring]
     R --> E[Network Monitoring]
     R --> F[HTTP Monitoring]
-
     C --> G[Snapshot Aggregation]
     D --> G
     E --> G
     F --> G
-
     G --> H[JSONL Storage]
     G --> I[Logging]
-
     J[Automated Tests] -.-> A
     J -.-> B
     J -.-> R
+    J -.-> L
 ```
 
 ## Technology Stack
@@ -128,6 +118,8 @@ flowchart TD
 | Socket Programming | Network diagnostics |
 | urllib | HTTP monitoring |
 | ThreadPoolExecutor | Concurrent execution |
+| YAML / PyYAML | Configuration management and safe parsing |
+| argparse | Command-line interface |
 | Pytest | Automated testing |
 | pytest-cov | Code coverage |
 | Git | Version control |
@@ -139,6 +131,7 @@ flowchart TD
 NetOps-Pro/
 ├── agents/
 │   ├── __init__.py
+│   ├── config_loader.py
 │   ├── metrics_collector.py
 │   ├── service_monitor.py
 │   ├── network_monitor.py
@@ -149,10 +142,14 @@ NetOps-Pro/
 ├── benchmarks/
 │   ├── __init__.py
 │   └── collector_benchmark.py
+├── config/
+│   └── monitoring.yaml
 ├── docs/
 ├── scripts/
 ├── reports/
 ├── tests/
+│   ├── test_config_loader.py
+│   └── ...
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── pytest.ini
@@ -168,6 +165,8 @@ NetOps-Pro/
 git clone https://github.com/Hetashvi004/NetOps-Pro.git
 cd NetOps-Pro
 ```
+
+For the Week 2 development features, use `git switch feature/config-management` once that branch is available locally or on the remote. The released main branch may not yet include YAML support.
 
 ### Create a Virtual Environment
 
@@ -187,6 +186,62 @@ python -m pip install -r requirements.txt
 ```bash
 python -m pip install -r requirements-dev.txt
 ```
+
+## Configuration Management
+
+NetOps-Pro supports YAML-based configuration for the continuous monitoring agent in the Week 2 development implementation. The default configuration file is `config/monitoring.yaml`.
+
+```yaml
+version: "1.0"
+
+agent:
+  interval: 10
+  count: null
+  output: reports/metrics_history.jsonl
+```
+
+### Configuration Parameters
+
+| Parameter | Description | Application fallback |
+|---|---|---|
+| version | Configuration schema version | `"1.0"` |
+| agent.interval | Positive integer collection interval in seconds | `5` |
+| agent.count | Positive integer maximum collection attempts; null enables continuous monitoring | `null` |
+| agent.output | Non-empty JSON Lines metrics output path | `reports/metrics_history.jsonl` |
+
+### Running with YAML Configuration
+
+```bash
+python -m agents.monitoring_agent --config config/monitoring.yaml
+```
+
+### Overriding Configuration
+
+```bash
+python -m agents.monitoring_agent \
+    --interval 5 \
+    --count 3 \
+    --output reports/custom.jsonl
+```
+
+### Configuration Precedence
+
+1. Explicit command-line arguments
+2. YAML configuration values
+3. Application defaults for omitted settings
+
+For example, a YAML interval of 10 seconds is overridden by `--interval 5`. Relative output paths specified in YAML are resolved from the project root. Explicit command-line output paths retain their normal filesystem behavior.
+
+### Configuration Validation
+
+The loader uses `yaml.safe_load()` and validates the schema version, agent mapping, supported agent keys, positive integer interval and count, and non-empty output path. Invalid or missing configuration files cause the monitoring agent to exit with status 2 before starting collectors. Defaults fill omitted settings in a valid configuration file; they do not replace a missing file.
+
+```bash
+python -m agents.monitoring_agent --config /tmp/nonexistent-netops-config.yaml
+echo $?
+```
+
+Expected exit status: `2`, assuming the file does not exist.
 
 ## Usage
 
@@ -234,6 +289,8 @@ python -m agents.monitoring_agent \
     --count 5
 ```
 
+The count limits collection attempts; failed attempts may result in fewer saved snapshots.
+
 ### Specify Custom Output
 
 ```bash
@@ -243,12 +300,11 @@ python -m agents.monitoring_agent \
     --output reports/health.jsonl
 ```
 
-Press Ctrl+C to gracefully stop continuous monitoring.
+Press Ctrl+C to gracefully stop continuous monitoring. Successful snapshots are appended to the JSONL output file. Keep generated reports containing host-specific information out of version control.
 
 ## Performance Benchmark
 
-The monitoring platform uses concurrent execution to reduce
-the overall time required to collect infrastructure metrics.
+The monitoring platform uses concurrent execution to reduce the overall time required to collect infrastructure metrics.
 
 | Metric | Result |
 |---|---:|
@@ -258,9 +314,7 @@ the overall time required to collect infrastructure metrics.
 | Execution time reduction | 63.26% |
 | Time saved per snapshot | 1.801 seconds |
 
-These results represent a local single-host benchmark.
-Performance may vary depending on network conditions and
-system utilization.
+These Week 1 results represent a local single-host benchmark. Performance may vary depending on network conditions and system utilization.
 
 Run the benchmark:
 
@@ -270,13 +324,29 @@ python -m benchmarks.collector_benchmark
 
 ## Automated Testing
 
-Run all automated tests:
+### Verified Week 1 Baseline
+
+| Metric | Result |
+|---|---:|
+| Tests passed | 61/61 |
+| Statement coverage | 91% |
+| Test execution time | 1.17 seconds |
+
+The baseline was verified before the Day 8 changes. New configuration tests and updated coverage are pending verification.
+
+### Run Configuration Tests (Week 2)
+
+```bash
+python -m pytest tests/test_config_loader.py -v
+```
+
+### Run All Automated Tests
 
 ```bash
 python -m pytest -v
 ```
 
-Generate statement and branch coverage:
+### Generate Statement and Branch Coverage
 
 ```bash
 python -m pytest \
@@ -285,7 +355,7 @@ python -m pytest \
     --cov-report=term-missing
 ```
 
-Generate an HTML coverage report:
+### Generate an HTML Coverage Report
 
 ```bash
 python -m pytest \
@@ -297,28 +367,28 @@ python -m pytest \
 ## SRE Principles Implemented
 
 - Infrastructure monitoring
-- Black-box monitoring
-- White-box monitoring
-- Failure isolation
-- Graceful degradation
-- Retry policies
-- Exponential backoff
-- Randomized jitter
+- Black-box and white-box monitoring
+- Failure isolation and graceful degradation
+- Retry policies, exponential backoff and randomized jitter
 - Fault injection
 - Performance optimization
 - Automated regression testing
+- Configuration-driven application design and fail-fast validation (Week 2)
 
 ## Current Limitations
 
 - Single-host monitoring architecture.
-- Primarily hardcoded monitoring targets.
+- Collector-specific monitoring targets, worker counts and retry policies are not yet configurable through YAML.
 - Local JSONL metric storage.
 - No centralized metrics ingestion.
 - No strict end-to-end collector deadlines.
 - No automated alerting platform.
 - Production-scale performance is not yet validated.
+- Configuration changes require an agent restart; live reload is not implemented.
 
 ## Development Roadmap
+
+### Week 1 — v0.1.0
 
 - [x] Native Python system metrics
 - [x] Service monitoring
@@ -330,7 +400,19 @@ python -m pytest \
 - [x] Failure isolation
 - [x] Automated testing
 - [x] Performance benchmarking
-- [ ] Configurable monitoring targets
+
+### Week 2 — Target v0.2.0
+
+- [ ] YAML agent configuration and CLI overrides (Day 8; verification pending)
+- [ ] Configuration validation and configurable monitoring targets
+- [ ] Enhanced structured logging
+- [ ] Threshold-based alerting
+- [ ] Environment variables and secrets management
+- [ ] Integration and failure testing
+- [ ] Documentation and release
+
+### Future Development
+
 - [ ] Multi-server monitoring
 - [ ] Distributed metrics collection
 - [ ] Prometheus integration
@@ -339,6 +421,7 @@ python -m pytest \
 - [ ] SLI and SLO tracking
 - [ ] Error budget management
 - [ ] Docker deployment
+- [ ] Terraform and Ansible automation
 - [ ] Kubernetes deployment
 - [ ] CI/CD automation
 - [ ] Incident response automation

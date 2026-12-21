@@ -6,7 +6,12 @@ import signal
 import threading
 import time
 from pathlib import Path
-
+from agents.config_loader import (
+    ConfigError,
+    DEFAULT_CONFIG_PATH,
+    load_config,
+    resolve_agent_settings,
+)
 from agents.concurrent_collector import collect_concurrent_metrics
 from datetime import datetime, timezone
 
@@ -58,31 +63,38 @@ def positive_integer(value: str) -> int:
 
 
 def parse_arguments():
-    """Read monitoring agent configuration."""
+    """Read monitoring agent command-line settings."""
 
     parser = argparse.ArgumentParser(
         description="NetOps-Pro continuous monitoring agent"
     )
 
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help="Path to YAML configuration file",
+    )
+
+    parser.add_argument(
         "--interval",
         type=positive_integer,
-        default=5,
-        help="Collection interval in seconds (default: 5)",
+        default=None,
+        help="Override configured collection interval",
     )
 
     parser.add_argument(
         "--count",
         type=positive_integer,
         default=None,
-        help="Maximum collection attempts",
+        help="Override maximum collection attempts",
     )
 
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
-        help="Path to the JSON Lines output file",
+        default=None,
+        help="Override JSON Lines output path",
     )
 
     return parser.parse_args()
@@ -230,14 +242,36 @@ def run_agent(
 
 def main() -> None:
     configure_logging()
-    register_signals()
 
     args = parse_arguments()
 
+    try:
+        config = load_config(args.config)
+
+        settings = resolve_agent_settings(
+            config,
+            args,
+        )
+
+    except ConfigError as error:
+        logger.error(
+            "Configuration error: %s",
+            error,
+        )
+
+        raise SystemExit(2) from error
+
+    register_signals()
+
+    logger.info(
+        "Configuration loaded from: %s",
+        args.config,
+    )
+
     run_agent(
-        interval=args.interval,
-        output_path=args.output,
-        count=args.count,
+        interval=settings["interval"],
+        output_path=settings["output"],
+        count=settings["count"],
     )
 
 

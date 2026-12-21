@@ -1,0 +1,9 @@
+# NetOps-Pro monitoring configuration
+# Configuration schema version
+
+version: "1.0"
+
+agent:
+  interval: 10
+  count: null
+  output: reports/metrics_history.jsonl
