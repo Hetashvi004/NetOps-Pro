@@ -5,6 +5,15 @@ import time
 
 import psutil
 
+DEFAULT_TCP_TARGETS = (
+    ("127.0.0.1", 22),
+    ("127.0.0.1", 8080),
+)
+
+DEFAULT_DNS_TARGETS = (
+    "google.com",
+    "github.com",
+)
 
 def check_tcp_port(
     host: str,
@@ -133,20 +142,45 @@ def calculate_network_throughput(
     }
 
 
-def collect_network_health() -> dict:
-    """Collect network availability and performance."""
+def collect_network_health(
+    tcp_targets=None,
+    dns_targets=None,
+    tcp_timeout: float = 3.0,
+    throughput_interval: float = 1.0,
+) -> dict:
+    """Collect configured network availability and performance."""
+
+    if tcp_targets is None:
+
+        tcp_targets = [
+            {"host": host, "port": port}
+            for host, port in DEFAULT_TCP_TARGETS
+        ]
+
+    if dns_targets is None:
+
+        dns_targets = DEFAULT_DNS_TARGETS
 
     return {
         "tcp_checks": [
-            check_tcp_port("127.0.0.1", 22),
-            check_tcp_port("127.0.0.1", 8080),
+            check_tcp_port(
+                host=target["host"],
+                port=target["port"],
+                timeout=tcp_timeout,
+            )
+            for target in tcp_targets
         ],
+
         "dns_checks": [
-            check_dns("google.com"),
-            check_dns("github.com"),
+            check_dns(hostname)
+            for hostname in dns_targets
         ],
-        "throughput": calculate_network_throughput(),
+
+        "throughput": calculate_network_throughput(
+            interval=throughput_interval,
+        ),
     }
+
 
 
 if __name__ == "__main__":

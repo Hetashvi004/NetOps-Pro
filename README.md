@@ -386,6 +386,196 @@ python -m pytest \
 - Production-scale performance is not yet validated.
 - Configuration changes require an agent restart; live reload is not implemented.
 
+
+## Advanced Configuration Management
+
+NetOps-Pro supports YAML-based configuration management,
+allowing monitoring behavior to be customized without
+modifying application source code.
+
+### Supported Configuration
+
+| Section | Configurable Parameters |
+|---------|-------------------------|
+| Agent | Collection interval, count, output path |
+| Collectors | Maximum concurrent workers |
+| Retry | Attempts, base delay, maximum delay, jitter |
+| Services | Linux service targets and timeout |
+| Network | TCP targets, DNS targets, TCP timeout, throughput interval |
+| HTTP | Endpoint URLs and request timeout |
+
+### Configuration Example
+
+```yaml
+version: "1.0"
+
+agent:
+  interval: 10
+  count: null
+  output: reports/metrics_history.jsonl
+
+collectors:
+  max_workers: 4
+
+retry:
+  max_attempts: 3
+  base_delay: 0.5
+  max_delay: 3.0
+  jitter: true
+
+services:
+  timeout: 3
+  targets:
+    - ssh
+    - docker
+    - cron
+    - NetworkManager
+
+network:
+  tcp_timeout: 3.0
+  throughput_interval: 1.0
+
+  tcp_targets:
+    - host: 127.0.0.1
+      port: 22
+    - host: 127.0.0.1
+      port: 8080
+
+  dns_targets:
+    - google.com
+    - github.com
+
+http:
+  timeout: 5.0
+  endpoints:
+    - http://127.0.0.1:8080
+    - https://www.google.com
+    - https://github.com
+```
+
+### Configuration Precedence
+
+For agent interval, count and output path:
+
+1. Command-line arguments
+2. YAML configuration
+3. Application defaults
+
+### Running with Custom Configuration
+
+```bash
+python -m agents.monitoring_agent \
+    --config config/monitoring.yaml \
+    --count 3
+```
+
+Override agent settings:
+
+```bash
+python -m agents.monitoring_agent \
+    --config config/monitoring.yaml \
+    --interval 2 \
+    --count 5 \
+    --output reports/custom_metrics.jsonl
+```
+
+### Configuration Validation
+
+The configuration management system provides:
+
+- Recursive merging with application defaults.
+- Strict validation of configuration types.
+- Detection of unknown configuration settings.
+- TCP port range validation.
+- HTTP and HTTPS endpoint validation.
+- Positive timeout and interval validation.
+- Retry policy consistency checks.
+- Configuration isolation using deep copies.
+- Fail-fast startup for invalid configurations.
+
+Empty target lists can be used to disable individual
+service, TCP, DNS and HTTP checks.
+
+### Configurable Retry Mechanism
+
+Collectors support configurable exponential backoff,
+maximum retry attempts and optional jitter.
+
+Retries apply to transient exceptions such as
+TimeoutError and ConnectionError.
+
+Non-retryable exceptions are propagated immediately.
+
+An unhealthy check returned as a normal result does
+not automatically trigger a collector retry.
+
+### Configuration Architecture
+
+```mermaid
+flowchart TD
+    A[YAML Configuration] --> C[Configuration Loader]
+    B[Application Defaults] --> C
+    C --> D[Configuration Validator]
+    D --> E[Monitoring Agent]
+    J[CLI Agent Overrides] --> E
+    E --> F[Concurrent Collector]
+    F --> G[Configurable Retry Policy]
+    G --> H[Monitoring Collectors]
+    H --> I[JSONL Metrics Storage]
+```
+
+### Automated Testing and Quality Gates
+
+Run the complete test suite:
+
+```bash
+python -m pytest -q
+```
+
+Run tests with a minimum coverage requirement:
+
+```bash
+python -m pytest \
+    --cov=agents \
+    --cov-report=term-missing \
+    --cov-fail-under=90
+```
+
+Generate HTML coverage reports:
+
+```bash
+python -m pytest \
+    --cov=agents \
+    --cov-report=html
+```
+
+### Day 9 Test Results
+
+| Metric | Result |
+|--------|--------|
+| Total automated tests | 116 |
+| Passed tests | 116 |
+| Failed tests | 0 |
+| Statement coverage | 95.39% |
+| Configuration loader coverage | 100% |
+| Configuration validator coverage | 100% |
+| Concurrent collector coverage | 94% |
+| Monitoring agent coverage | 90% |
+| Minimum coverage requirement | 90% |
+| Quality gate | Passed |
+
+### Day 9 Accomplishments
+
+- Extended YAML configuration schema.
+- Reusable configuration validation utilities.
+- Configurable service, network and HTTP monitoring.
+- Configurable thread-pool concurrency.
+- Runtime retry policy configuration.
+- Continuous monitoring agent integration.
+- Configuration isolation and backward compatibility.
+- 36 additional automated tests.
+- Automated coverage quality gate.
+
 ## Development Roadmap
 
 ### Week 1 — v0.1.0

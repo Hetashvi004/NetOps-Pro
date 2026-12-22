@@ -2,6 +2,7 @@
 import json
 import logging
 import time
+from functools import partial
 
 from concurrent.futures import (
     ThreadPoolExecutor,
@@ -24,25 +25,60 @@ DEFAULT_COLLECTORS = {
     "http_health": collect_http_metrics,
 }
 
-@retry(
-    max_attempts=3,
-    base_delay=0.5,
-    max_delay=3.0,
-    jitter=True,
-)
-def run_with_retry(collector):
-    """Retry transient collector exceptions."""
+DEFAULT_RETRY_POLICY = {
+    "max_attempts": 3,
+    "base_delay": 0.5,
+    "max_delay": 3.0,
+    "jitter": True,
+}
 
-    return collector()
+def run_with_retry(
+    collector,
+    retry_policy=None,
+):
+    """Execute a collector using a configurable retry policy."""
+
+    policy = (
+        DEFAULT_RETRY_POLICY
+        if retry_policy is None
+        else retry_policy
+    )
+
+    def invoke_collector():
+        return collector()
+
+    original_function = getattr(
+        collector,
+        "func",
+        collector,
+    )
+
+    invoke_collector.__name__ = getattr(
+        original_function,
+        "__name__",
+        type(original_function).__name__,
+    )
+
+    wrapped_collector = retry(
+        **policy
+    )(invoke_collector)
+
+    return wrapped_collector()
 
 
-def execute_collector(name, collector):
+def execute_collector(name, collector,retry_policy=None,):
     """Execute one collector and isolate its failures."""
 
     start = time.perf_counter()
 
     try:
-        data = run_with_retry(collector)
+        if retry_policy is None:
+            data = run_with_retry(collector)
+        else:
+            data = run_with_retry(
+                collector,
+                retry_policy=retry_policy,
+            )
 
         return {
             "name": name,
@@ -75,7 +111,8 @@ def execute_collector(name, collector):
 def collect_concurrent_metrics(
     collectors=None,
     max_workers=4,
-):
+    retry_policy=None,
+) -> dict:
     """Execute independent collectors concurrently."""
 
     if collectors is None:
@@ -91,13 +128,23 @@ def collect_concurrent_metrics(
     ) as executor:
 
         futures = {
-            executor.submit(
+            (
+                executor.submit(
                 execute_collector,
                 name,
                 collector,
-            ): name
-            for name, collector in collectors.items()
-        }
+            )
+            if retry_policy is None
+            else executor.submit(
+                execute_collector,
+                name,
+                collector,
+                retry_policy,
+            )
+        ): name
+
+        for name, collector in collectors.items()
+    }
 
         for future in as_completed(futures):
 
@@ -126,6 +173,42 @@ def collect_concurrent_metrics(
         },
         "collectors": results,
     }
+
+def build_configured_collectors(config: dict) -> dict:
+    """Build monitoring collectors from validated configuration."""
+
+    return {
+        "system_metrics": collect_all_metrics,
+
+        "service_health": partial(
+            collect_service_metrics,
+            services=config["services"]["targets"],
+            timeout=config["services"]["timeout"],
+        ),
+
+        "network_health": partial(
+            collect_network_health,
+            **config["network"],
+        ),
+
+        "http_health": partial(
+            collect_http_metrics,
+            **config["http"],
+        ),
+    }
+
+
+def collect_configured_metrics(config: dict) -> dict:
+    """Execute collectors using validated configuration."""
+
+    collectors = build_configured_collectors(config)
+
+    return collect_concurrent_metrics(
+        collectors=collectors,
+        max_workers=config["collectors"]["max_workers"],
+        retry_policy=config["retry"],
+    )
+
 
 
 if __name__ == "__main__":

@@ -1,9 +1,54 @@
 # NetOps-Pro monitoring configuration
-# Configuration schema version
 
 version: "1.0"
 
+# Monitoring agent lifecycle
 agent:
   interval: 10
   count: null
   output: reports/metrics_history.jsonl
+
+# Concurrent collector settings
+collectors:
+  max_workers: 4
+
+# Collector retry policy
+retry:
+  max_attempts: 3
+  base_delay: 0.5
+  max_delay: 3.0
+  jitter: true
+
+# Linux service monitoring
+services:
+  timeout: 3
+  targets:
+    - ssh
+    - docker
+    - cron
+    - NetworkManager
+
+# Network monitoring
+network:
+  tcp_timeout: 3.0
+  throughput_interval: 1.0
+
+  tcp_targets:
+    - host: 127.0.0.1
+      port: 22
+
+    - host: 127.0.0.1
+      port: 8080
+
+  dns_targets:
+    - google.com
+    - github.com
+
+# Application monitoring
+http:
+  timeout: 5.0
+
+  endpoints:
+    - http://127.0.0.1:8080
+    - https://www.google.com
+    - https://github.com

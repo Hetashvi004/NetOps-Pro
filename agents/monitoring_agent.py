@@ -1,3 +1,4 @@
+"""NetOps-Pro continuous monitoring agent."""
 
 import argparse
 import json
@@ -5,19 +6,28 @@ import logging
 import signal
 import threading
 import time
+
+from datetime import datetime, timezone
 from pathlib import Path
+
 from agents.config_loader import (
     ConfigError,
     DEFAULT_CONFIG_PATH,
     load_config,
     resolve_agent_settings,
 )
-from agents.concurrent_collector import collect_concurrent_metrics
-from datetime import datetime, timezone
+
+from agents.concurrent_collector import (
+    collect_concurrent_metrics,
+    collect_configured_metrics,
+)
+
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
-DEFAULT_OUTPUT = PROJECT_DIR / "reports" / "metrics_history.jsonl"
+DEFAULT_OUTPUT = (
+    PROJECT_DIR / "reports" / "metrics_history.jsonl"
+)
 
 STOP_EVENT = threading.Event()
 
@@ -25,7 +35,7 @@ logger = logging.getLogger("netops-agent")
 
 
 def configure_logging() -> None:
-    """Configure structured agent logging."""
+    """Configure agent logging."""
 
     logging.basicConfig(
         level=logging.INFO,
@@ -45,8 +55,15 @@ def handle_shutdown(signum, frame) -> None:
 def register_signals() -> None:
     """Register operating system shutdown signals."""
 
-    signal.signal(signal.SIGINT, handle_shutdown)
-    signal.signal(signal.SIGTERM, handle_shutdown)
+    signal.signal(
+        signal.SIGINT,
+        handle_shutdown,
+    )
+
+    signal.signal(
+        signal.SIGTERM,
+        handle_shutdown,
+    )
 
 
 def positive_integer(value: str) -> int:
@@ -66,7 +83,9 @@ def parse_arguments():
     """Read monitoring agent command-line settings."""
 
     parser = argparse.ArgumentParser(
-        description="NetOps-Pro continuous monitoring agent"
+        description=(
+            "NetOps-Pro continuous monitoring agent"
+        )
     )
 
     parser.add_argument(
@@ -100,7 +119,10 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def save_snapshot(metrics: dict, output_path: Path) -> None:
+def save_snapshot(
+    metrics: dict,
+    output_path: Path,
+) -> None:
     """Append one metrics snapshot to the history file."""
 
     output_path.parent.mkdir(
@@ -112,22 +134,35 @@ def save_snapshot(metrics: dict, output_path: Path) -> None:
         "a",
         encoding="utf-8",
     ) as file:
-        file.write(json.dumps(metrics) + "\n")
+
+        file.write(
+            json.dumps(metrics) + "\n"
+        )
 
 
-def build_snapshot():
+def build_snapshot(
+    config: dict | None = None,
+) -> dict:
     """Build a snapshot from concurrent collector results."""
 
-    result = collect_concurrent_metrics()
+    if config is None:
+
+        result = collect_concurrent_metrics()
+
+    else:
+
+        result = collect_configured_metrics(config)
 
     collectors = result["collectors"]
 
     system = collectors["system_metrics"]
 
     if system["success"]:
+
         metrics = system["data"].copy()
 
     else:
+
         metrics = {
             "schema_version": "1.0",
             "system": None,
@@ -136,9 +171,11 @@ def build_snapshot():
             "swap": None,
             "disk": None,
             "network": None,
+
             "collected_at": datetime.now(
                 timezone.utc
             ).isoformat(),
+
             "collection_duration_seconds": None,
         }
 
@@ -147,6 +184,7 @@ def build_snapshot():
         "network_health",
         "http_health",
     ):
+
         metrics[name] = collectors[name]["data"]
 
     metrics["collection_summary"] = (
@@ -169,18 +207,30 @@ def run_agent(
     interval: int,
     output_path: Path,
     count: int | None = None,
+    config: dict | None = None,
 ) -> None:
-    """Continuously collect and store system metrics."""
+    """Continuously collect and store configured metrics."""
 
     attempts = 0
     successful = 0
     failed = 0
 
-    logger.info("NetOps-Pro monitoring agent started")
-    logger.info("Collection interval: %s seconds", interval)
-    logger.info("Output file: %s", output_path)
+    logger.info(
+        "NetOps-Pro monitoring agent started"
+    )
+
+    logger.info(
+        "Collection interval: %s seconds",
+        interval,
+    )
+
+    logger.info(
+        "Output file: %s",
+        output_path,
+    )
 
     try:
+
         while not STOP_EVENT.is_set():
 
             cycle_start = time.monotonic()
@@ -188,14 +238,27 @@ def run_agent(
             attempts += 1
 
             try:
-                metrics = build_snapshot()
+
+                # Use configured collectors when
+                # configuration is available.
+
+                if config is None:
+
+                    metrics = build_snapshot()
+
+                else:
+
+                    metrics = build_snapshot(config)
 
                 metrics["agent"] = {
                     "collection_attempt": attempts,
                     "interval_seconds": interval,
                 }
 
-                save_snapshot(metrics, output_path)
+                save_snapshot(
+                    metrics,
+                    output_path,
+                )
 
                 successful += 1
 
@@ -212,11 +275,13 @@ def run_agent(
                 )
 
                 if summary["failed_collectors"] > 0:
+
                     logger.warning(
                         "Snapshot contains collector failures"
                     )
 
             except Exception:
+
                 failed += 1
 
                 logger.exception(
@@ -225,27 +290,51 @@ def run_agent(
                 )
 
             if count is not None and attempts >= count:
+
                 break
 
-            elapsed = time.monotonic() - cycle_start
+            elapsed = (
+                time.monotonic() - cycle_start
+            )
 
-            wait_time = max(0, interval - elapsed)
+            wait_time = max(
+                0,
+                interval - elapsed,
+            )
 
             STOP_EVENT.wait(wait_time)
 
     finally:
-        logger.info("Monitoring agent stopped")
-        logger.info("Total attempts: %s", attempts)
-        logger.info("Successful snapshots: %s", successful)
-        logger.info("Failed snapshots: %s", failed)
+
+        logger.info(
+            "Monitoring agent stopped"
+        )
+
+        logger.info(
+            "Total attempts: %s",
+            attempts,
+        )
+
+        logger.info(
+            "Successful snapshots: %s",
+            successful,
+        )
+
+        logger.info(
+            "Failed snapshots: %s",
+            failed,
+        )
 
 
 def main() -> None:
+    """Load configuration and start the monitoring agent."""
+
     configure_logging()
 
     args = parse_arguments()
 
     try:
+
         config = load_config(args.config)
 
         settings = resolve_agent_settings(
@@ -254,6 +343,7 @@ def main() -> None:
         )
 
     except ConfigError as error:
+
         logger.error(
             "Configuration error: %s",
             error,
@@ -272,6 +362,7 @@ def main() -> None:
         interval=settings["interval"],
         output_path=settings["output"],
         count=settings["count"],
+        config=config,
     )
 
 

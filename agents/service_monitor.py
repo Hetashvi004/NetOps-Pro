@@ -12,7 +12,10 @@ DEFAULT_SERVICES = (
 )
 
 
-def check_service(service: str) -> dict:
+def check_service(
+    service: str,
+    timeout: float = 3.0,
+) -> dict:
     """Check the current state of a systemd service."""
 
     start_time = time.perf_counter()
@@ -29,7 +32,7 @@ def check_service(service: str) -> dict:
             ],
             capture_output=True,
             text=True,
-            timeout=3,
+            timeout=timeout,
         )
 
         properties = {}
@@ -83,11 +86,15 @@ def check_service(service: str) -> dict:
 
 def collect_service_metrics(
     services=DEFAULT_SERVICES,
+    timeout: float = 3.0,
 ) -> dict:
-    """Collect health information for multiple services."""
+    """Collect health information for configured services."""
 
     results = [
-        check_service(service)
+        check_service(
+            service,
+            timeout=timeout,
+        )
         for service in services
     ]
 
@@ -103,6 +110,7 @@ def collect_service_metrics(
         ),
         "services": results,
     }
+
 
 
 if __name__ == "__main__":

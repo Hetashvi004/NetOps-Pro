@@ -5,6 +5,11 @@ import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+DEFAULT_HTTP_ENDPOINTS = (
+    "http://127.0.0.1:8080",
+    "https://www.google.com",
+    "https://github.com",
+)
 
 def check_http(
     url: str,
@@ -70,18 +75,22 @@ def check_http(
         }
 
 
-def collect_http_metrics() -> dict:
+def collect_http_metrics(
+    endpoints=None,
+    timeout: float = 5.0,
+) -> dict:
     """Check configured HTTP endpoints."""
 
-    urls = [
-        "http://127.0.0.1:8080",
-        "https://www.google.com",
-        "https://github.com",
-    ]
+    if endpoints is None:
+
+        endpoints = DEFAULT_HTTP_ENDPOINTS
 
     results = [
-        check_http(url)
-        for url in urls
+        check_http(
+            url,
+            timeout=timeout,
+        )
+        for url in endpoints
     ]
 
     healthy_count = sum(
@@ -90,10 +99,13 @@ def collect_http_metrics() -> dict:
 
     return {
         "total_endpoints": len(results),
+
         "healthy_endpoints": healthy_count,
+
         "unhealthy_endpoints": (
             len(results) - healthy_count
         ),
+
         "endpoints": results,
     }
 
