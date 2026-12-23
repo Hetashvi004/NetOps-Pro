@@ -192,3 +192,17 @@ def validate_tcp_targets(value, field):
         )
 
     return value
+
+def validate_choice(value, choices, field):
+    """Validate a value against supported choices."""
+
+    validate_string(value, field)
+
+    if value not in choices:
+        allowed = ", ".join(sorted(choices))
+
+        raise ConfigError(
+            f"{field} must be one of: {allowed}"
+        )
+
+    return value

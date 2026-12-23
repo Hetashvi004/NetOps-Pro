@@ -18,6 +18,7 @@ from agents.config_validator import (
     validate_string_list,
     validate_tcp_targets,
     validate_url,
+    validate_choice,
 )
 
 
@@ -89,6 +90,21 @@ DEFAULT_CONFIG = {
             "https://www.google.com",
             "https://github.com",
         ],
+    },
+
+    "logging": {
+        "level": "INFO",
+        "format": "text",
+        "console": True,
+
+        "file": {
+            "enabled": False,
+            "path": str(
+                PROJECT_DIR / "logs" / "netops-agent.log"
+            ),
+            "max_bytes": 5242880,
+            "backup_count": 3,
+        },
     },
 }
 
@@ -265,6 +281,70 @@ def validate_http_config(http):
         )
 
 
+def validate_logging_config(logging_config):
+    """Validate centralized logging settings."""
+
+    validate_choice(
+        logging_config["level"],
+        {
+            "DEBUG",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL",
+        },
+        "logging.level",
+    )
+
+    validate_choice(
+        logging_config["format"],
+        {"text", "json"},
+        "logging.format",
+    )
+
+    validate_boolean(
+        logging_config["console"],
+        "logging.console",
+    )
+
+    file_config = logging_config["file"]
+
+    validate_boolean(
+        file_config["enabled"],
+        "logging.file.enabled",
+    )
+
+    validate_string(
+        file_config["path"],
+        "logging.file.path",
+    )
+
+    validate_positive_integer(
+        file_config["max_bytes"],
+        "logging.file.max_bytes",
+    )
+
+    validate_positive_integer(
+        file_config["backup_count"],
+        "logging.file.backup_count",
+    )
+
+    if (
+        not logging_config["console"]
+        and not file_config["enabled"]
+    ):
+        raise ConfigError(
+            "At least one logging destination must be enabled"
+        )
+
+    log_path = Path(file_config["path"])
+
+    if not log_path.is_absolute():
+        log_path = PROJECT_DIR / log_path
+
+    file_config["path"] = log_path
+
+
 def validate_configuration(config):
     """Validate the complete monitoring configuration."""
 
@@ -285,6 +365,8 @@ def validate_configuration(config):
     validate_network_config(config["network"])
 
     validate_http_config(config["http"])
+
+    validate_logging_config(config["logging"])
 
     return config
 

@@ -25,3 +25,6 @@ reports/**/*.jsonl
 .coverage.*
 htmlcov/
 coverage.xml
+
+# Rotated log files
+*.log.[0-9]*

@@ -576,6 +576,208 @@ python -m pytest \
 - 36 additional automated tests.
 - Automated coverage quality gate.
 
+## Centralized Structured Logging
+
+NetOps-Pro implements a centralized, configuration-driven
+logging architecture for monitoring agents, concurrent
+collectors, and retry mechanisms.
+
+### Features
+
+- Structured JSON and human-readable text logging
+- Configurable logging severity
+- Console and persistent file logging
+- Automatic log directory creation
+- Size-based log rotation
+- Configurable backup retention
+- Exception stack trace capture
+- UTC timestamps for JSON logs
+- Thread identification
+- Duplicate handler prevention
+- Bootstrap logging for startup failures
+- Log and metrics file conflict protection
+- Backward compatibility with older configurations
+
+### Logging Architecture
+
+```mermaid
+flowchart TD
+    A[monitoring.yaml] --> B[Configuration Loader]
+    B --> C[Configuration Validator]
+    C --> D[Centralized Logging Configuration]
+
+    E[Monitoring Agent] --> F[Named Loggers]
+    G[Concurrent Collectors] --> F
+    H[Retry Mechanism] --> F
+
+    D --> F
+    F --> I[Text or JSON Formatter]
+    I --> J[Console Handler]
+    I --> K[Rotating File Handler]
+    K --> L[Persistent Log Files]
+```
+
+### Logging Configuration
+
+Logging settings are defined in config/monitoring.yaml.
+
+```yaml
+logging:
+  level: INFO
+  format: json
+  console: true
+  file:
+    enabled: true
+    path: logs/netops-agent.log
+    max_bytes: 5242880
+    backup_count: 3
+```
+
+### Supported Logging Levels
+
+| Level | Purpose |
+|-------|---------|
+| DEBUG | Detailed diagnostic information |
+| INFO | Normal operational events |
+| WARNING | Potential operational problems |
+| ERROR | Failed operations |
+| CRITICAL | Severe application failures |
+
+### Structured Log Format
+
+Each JSON log record contains:
+
+- timestamp
+- level
+- logger
+- message
+- module
+- function
+- line
+- thread
+- exception (when available)
+
+Example:
+
+```json
+{
+  "timestamp": "2026-12-23T10:07:52.302958+00:00",
+  "level": "INFO",
+  "logger": "netops-agent",
+  "message": "Failed snapshots: 0",
+  "module": "monitoring_agent",
+  "function": "run_agent",
+  "line": 314,
+  "thread": "MainThread"
+}
+```
+
+### Running the Monitoring Agent
+
+```bash
+python -m agents.monitoring_agent \
+  --interval 3 \
+  --count 3 \
+  --output reports/day10_metrics.jsonl
+```
+
+### Viewing Logs
+
+View recent log records:
+
+```bash
+tail -n 10 logs/netops-agent.log
+```
+
+Monitor logs continuously:
+
+```bash
+tail -F logs/netops-agent.log
+```
+
+Format the latest JSON log:
+
+```bash
+tail -n 1 logs/netops-agent.log | python -m json.tool
+```
+
+### Log Rotation and Retention
+
+The default configuration rotates log files at
+approximately 5 MiB and retains three backup files.
+
+```text
+logs/
+├── netops-agent.log
+├── netops-agent.log.1
+├── netops-agent.log.2
+└── netops-agent.log.3
+```
+
+The nominal retained storage is approximately 20 MiB.
+Individual oversized records may exceed the rotation
+threshold.
+
+Log rotation currently supports single-process operation.
+
+### Startup Failure Handling
+
+The monitoring agent terminates with exit code 2
+when:
+
+- Logging configuration is invalid.
+- Metrics output conflicts with the active log file.
+- Metrics output conflicts with configured backup files.
+- The logging destination cannot be initialized.
+
+Bootstrap logging reports startup failures before
+the final logging configuration is applied.
+
+### Automated Testing
+
+The logging implementation includes:
+
+| Test Category | Tests |
+|---------------|------:|
+| Logging unit tests | 15 |
+| Configuration validation tests | 15 |
+| Startup integration tests | 8 |
+| Total new tests | 38 |
+
+Run the complete test suite:
+
+```bash
+python -m pytest \
+  --cov=agents \
+  --cov-report=term-missing \
+  --cov-report=html \
+  --cov-fail-under=90
+```
+
+### Current Quality Metrics
+
+| Metric | Result |
+|--------|--------|
+| Total automated tests | 154 |
+| Passed tests | 154 |
+| Failed tests | 0 |
+| Overall statement coverage | 96.13% |
+| Logging module coverage | 100% |
+| Configuration loader coverage | 100% |
+| Configuration validator coverage | 100% |
+| Monitoring agent coverage | 91% |
+| Minimum coverage requirement | 90% |
+| Test execution time | 1.73 seconds |
+
+### Future Logging Enhancements
+
+- Centralized log aggregation using Loki or Elasticsearch
+- Distributed agent identification
+- Correlation IDs for monitoring cycles
+- Sensitive information redaction
+- Multi-process-safe logging
+- Integration with observability dashboards
+
 ## Development Roadmap
 
 ### Week 1 — v0.1.0

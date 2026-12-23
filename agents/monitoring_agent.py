@@ -17,6 +17,8 @@ from agents.config_loader import (
     resolve_agent_settings,
 )
 
+from agents.logging_config import configure_logging
+
 from agents.concurrent_collector import (
     collect_concurrent_metrics,
     collect_configured_metrics,
@@ -33,17 +35,6 @@ STOP_EVENT = threading.Event()
 
 logger = logging.getLogger("netops-agent")
 
-
-def configure_logging() -> None:
-    """Configure agent logging."""
-
-    logging.basicConfig(
-        level=logging.INFO,
-        format=(
-            "%(asctime)s | %(levelname)s | "
-            "%(name)s | %(message)s"
-        ),
-    )
 
 
 def handle_shutdown(signum, frame) -> None:
@@ -327,14 +318,14 @@ def run_agent(
 
 
 def main() -> None:
-    """Load configuration and start the monitoring agent."""
+    """Initialize and run the monitoring agent."""
 
+    # Bootstrap logging for startup errors.
     configure_logging()
 
     args = parse_arguments()
 
     try:
-
         config = load_config(args.config)
 
         settings = resolve_agent_settings(
@@ -342,10 +333,51 @@ def main() -> None:
             args,
         )
 
+        file_config = config["logging"]["file"]
+
+        # Prevent metrics and logs from sharing a file.
+        if file_config["enabled"]:
+            log_path = Path(
+                file_config["path"]
+            ).resolve()
+
+            output_path = Path(
+                settings["output"]
+            ).resolve()
+
+            protected_paths = {
+                log_path,
+                *(
+                    Path(f"{log_path}.{index}").resolve()
+                    for index in range(
+                        1,
+                        file_config["backup_count"] + 1,
+                    )
+                ),
+            }
+
+            if output_path in protected_paths:
+                raise ConfigError(
+                    "Metrics output must not use "
+                    "the log file or its backup files"
+                )
+
+        # Apply validated YAML logging settings.
+        configure_logging(config["logging"])
+
     except ConfigError as error:
 
         logger.error(
             "Configuration error: %s",
+            error,
+        )
+
+        raise SystemExit(2) from error
+
+    except (OSError, ValueError) as error:
+
+        logger.error(
+            "Logging initialization failed: %s",
             error,
         )
 
