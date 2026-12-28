@@ -206,3 +206,18 @@ def validate_choice(value, choices, field):
         )
 
     return value
+
+def validate_percentage(value, field):
+    """Validate a percentage between 0 and 100."""
+
+    if type(value) not in (int, float):
+        raise ConfigError(
+            f"{field} must be a number"
+        )
+
+    if not 0 <= value <= 100:
+        raise ConfigError(
+            f"{field} must be between 0 and 100"
+        )
+
+    return value

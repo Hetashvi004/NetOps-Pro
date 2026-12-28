@@ -769,6 +769,274 @@ python -m pytest \
 | Minimum coverage requirement | 90% |
 | Test execution time | 1.73 seconds |
 
+
+## Infrastructure Alerting and Incident Lifecycle
+
+NetOps-Pro provides configurable infrastructure
+alerting with automatic incident lifecycle management,
+persistent alert history, and duplicate suppression.
+
+### Alerting Features
+
+- Configurable warning and critical thresholds
+- CPU, memory, disk, and swap utilization alerts
+- System service availability monitoring
+- TCP connectivity alerts
+- DNS resolution alerts
+- HTTP endpoint availability alerts
+- Monitoring collector health alerts
+- Stable hostname-based alert identification
+- Automatic alert escalation and de-escalation
+- Automatic recovery detection
+- Duplicate alert suppression
+- Persistent JSONL alert history
+- Structured severity-based alert logging
+- Alert state protection during storage failures
+- Metrics, alerts, and log output isolation
+- Backward-compatible YAML configuration
+
+### Alerting Architecture
+
+```mermaid
+flowchart TD
+    A[Monitoring Agent] --> B[Concurrent Collectors]
+    B --> C[Metrics Snapshot]
+    C --> D[Metrics Storage]
+    C --> E[Alert Engine]
+    F[YAML Thresholds] --> E
+    E --> G[Alert Manager]
+    G --> H[Prepare State Transitions]
+    H --> I[JSONL Alert Storage]
+    I -->|Success| J[Commit Alert State]
+    I -->|Failure| K[Preserve Previous State]
+    J --> L[Structured Logging]
+    K --> M[Log Processing Error]
+    L --> N[Continue Monitoring]
+    M --> N
+```
+
+### Alert Severity Levels
+
+| Severity | Description |
+|----------|-------------|
+| NORMAL | Infrastructure is operating within limits |
+| WARNING | Warning threshold has been reached |
+| CRITICAL | Critical threshold or availability failure |
+| UNKNOWN | Reliable metric data is unavailable |
+
+UNKNOWN observations do not automatically resolve
+existing active alerts.
+
+### Alert Lifecycle Events
+
+| Event | Description |
+|-------|-------------|
+| FIRING | A new warning or critical condition |
+| ESCALATED | Warning becomes critical |
+| DEESCALATED | Critical becomes warning |
+| RESOLVED | Infrastructure returns to normal |
+
+Repeated observations with the same severity do not
+generate duplicate lifecycle events.
+
+### Alerting Configuration
+
+Alerting is configured in `config/monitoring.yaml`.
+
+```yaml
+alerting:
+  enabled: true
+  output: reports/alerts.jsonl
+
+  thresholds:
+    cpu:
+      warning: 70
+      critical: 90
+
+    memory:
+      warning: 75
+      critical: 90
+
+    disk:
+      warning: 80
+      critical: 95
+
+    swap:
+      warning: 70
+      critical: 90
+```
+
+Thresholds must be numeric values between 0 and 100.
+Warning thresholds must be lower than critical
+thresholds.
+
+Legacy configurations without an alerting section
+remain supported, with alerting disabled by default.
+
+### Running the Monitoring Agent
+
+```bash
+python -m agents.monitoring_agent \
+  --config config/monitoring.yaml \
+  --interval 5 \
+  --count 5 \
+  --output reports/metrics_history.jsonl
+```
+
+### Viewing Alert History
+
+```bash
+cat reports/alerts.jsonl
+```
+
+Monitor new alert events continuously:
+
+```bash
+tail -F reports/alerts.jsonl
+```
+
+Display the latest event in readable JSON:
+
+```bash
+tail -n 1 reports/alerts.jsonl | python -m json.tool
+```
+
+### Example Alert Event
+
+```json
+{
+  "alert_id": "test-server:resource:cpu",
+  "timestamp": "2026-12-28T12:00:00+00:00",
+  "hostname": "test-server",
+  "category": "resource",
+  "metric": "cpu",
+  "target": "cpu",
+  "severity": "CRITICAL",
+  "value": 95,
+  "threshold": 90,
+  "unit": "percent",
+  "message": "cpu utilization is 95%",
+  "event_type": "FIRING",
+  "previous_severity": "NORMAL"
+}
+```
+
+### Alert Storage Reliability
+
+Alert state transitions are prepared before events
+are written to persistent storage.
+
+The updated alert state is committed only after
+the event sink completes successfully.
+
+If alert storage fails:
+
+- The previous active alert state is preserved.
+- The failure is recorded in structured logs.
+- Successful metrics collection remains unaffected.
+- A continuing unhealthy condition can generate
+  the alert again during a subsequent cycle.
+
+### Live Verification Results
+
+Initial monitoring experiment:
+
+| Metric | Result |
+|--------|--------|
+| Monitoring snapshots | 5/5 successful |
+| Collector executions | 20/20 successful |
+| Warning alerts | 2 |
+| Critical alerts | 2 |
+| Duplicate firing events | 0 |
+
+Under unchanged alert conditions, duplicate
+suppression reduced potential repetitive alert
+events from 20 to 4, an 80% reduction.
+
+Recovery experiment:
+
+| Metric | Result |
+|--------|--------|
+| Monitoring snapshots | 13/13 successful |
+| Collector executions | 52/52 successful |
+| Connectivity firing events | 4 |
+| Connectivity recovery events | 2 |
+| Failed snapshots | 0 |
+
+Both TCP and HTTP targets successfully demonstrated:
+
+FIRING -> RESOLVED -> FIRING
+
+### Automated Testing
+
+| Test Module | Tests |
+|-------------|-------|
+| Alert engine | 33 |
+| Alert manager | 15 |
+| Alert storage | 11 |
+| Alert configuration validation | 17 |
+| Alert integration | 12 |
+| Total new alerting tests | 88 |
+
+### Test Coverage
+
+| Module | Statement Coverage |
+|--------|--------------------|
+| Alert engine | 95% |
+| Alert manager | 100% |
+| Alert storage | 100% |
+| Configuration loader | 100% |
+| Configuration validator | 100% |
+| Monitoring agent | 92% |
+| Overall project | 96.34% |
+
+Total automated tests: 242
+
+Passed tests: 242
+
+Failed tests: 0
+
+Coverage quality gate: 90%
+
+Run the complete test suite:
+
+```bash
+python -m pytest
+```
+
+Run coverage analysis:
+
+```bash
+python -m pytest \
+  --cov=agents \
+  --cov-report=term-missing \
+  --cov-report=html \
+  --cov-fail-under=90
+```
+
+### Current Limitations
+
+- Active alert state is maintained in memory.
+- Active state is not restored after agent restarts.
+- JSONL storage is not transactional.
+- Partial disk writes may produce incomplete or
+  duplicate records.
+- Alert thresholds do not yet support hysteresis
+  or sustained-duration evaluation.
+- Alert notifications are not yet integrated with
+  external messaging platforms.
+- Alert history does not yet have automatic rotation.
+
+### Future Improvements
+
+- Persistent alert state recovery
+- Alert notification integrations
+- Alert grouping and correlation
+- Alert hysteresis and cooldown policies
+- Centralized alert management
+- Prometheus and Grafana integration
+- Incident management and automated remediation
+
 ### Future Logging Enhancements
 
 - Centralized log aggregation using Loki or Elasticsearch

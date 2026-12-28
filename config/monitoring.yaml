@@ -64,3 +64,25 @@ logging:
     path: logs/netops-agent.log
     max_bytes: 5242880
     backup_count: 3
+
+# Infrastructure alerting configuration
+alerting:
+  enabled: true
+  output: reports/alerts.jsonl
+
+  thresholds:
+    cpu:
+      warning: 70
+      critical: 90
+
+    memory:
+      warning: 75
+      critical: 90
+
+    disk:
+      warning: 80
+      critical: 95
+
+    swap:
+      warning: 70
+      critical: 90

@@ -18,6 +18,9 @@ from agents.config_loader import (
 )
 
 from agents.logging_config import configure_logging
+from agents.alert_engine import evaluate_snapshot
+from agents.alert_manager import AlertManager
+from agents.alert_storage import save_alert_events
 
 from agents.concurrent_collector import (
     collect_concurrent_metrics,
@@ -193,6 +196,49 @@ def build_snapshot(
 
     return metrics
 
+def process_snapshot_alerts(
+    metrics,
+    alerting_config,
+    alert_manager,
+):
+    """Evaluate, persist and log alert transitions."""
+
+    observations = evaluate_snapshot(
+        metrics,
+        alerting_config["thresholds"],
+    )
+
+    events = alert_manager.process_observations(
+        observations,
+        event_sink=lambda batch: save_alert_events(
+            batch,
+            alerting_config["output"],
+        ),
+    )
+
+    for event in events:
+
+        if event["severity"] == "CRITICAL":
+            level = logging.CRITICAL
+
+        elif event["severity"] == "WARNING":
+            level = logging.WARNING
+
+        else:
+            level = logging.INFO
+
+        logger.log(
+            level,
+            "Alert %s | Severity: %s | "
+            "Target: %s | %s",
+            event["event_type"],
+            event["severity"],
+            event["target"],
+            event["message"],
+        )
+
+    return events
+
 
 def run_agent(
     interval: int,
@@ -205,6 +251,22 @@ def run_agent(
     attempts = 0
     successful = 0
     failed = 0
+    alerting_config = (
+        config.get("alerting", {})
+        if config is not None
+        else {}
+    )
+
+    alert_manager = None
+
+    if alerting_config.get("enabled", False):
+
+        alert_manager = AlertManager()
+
+        logger.info(
+            "Alerting enabled | Output: %s",
+            alerting_config["output"],
+        )
 
     logger.info(
         "NetOps-Pro monitoring agent started"
@@ -252,6 +314,23 @@ def run_agent(
                 )
 
                 successful += 1
+                if alert_manager is not None:
+
+                    try:
+
+                        process_snapshot_alerts(
+                            metrics,
+                            alerting_config,
+                            alert_manager,
+                        )
+
+                    except Exception:
+
+                        logger.exception(
+                            "Alert processing failed "
+                            "for snapshot %s",
+                            attempts,
+                        )
 
                 summary = metrics["collection_summary"]
 
@@ -361,6 +440,34 @@ def main() -> None:
                     "Metrics output must not use "
                     "the log file or its backup files"
                 )
+
+        alerting_config = config["alerting"]
+
+        if alerting_config["enabled"]:
+
+            alert_path = Path(
+                alerting_config["output"]
+            ).resolve()
+
+            metrics_path = Path(
+                settings["output"]
+            ).resolve()
+
+            if alert_path == metrics_path:
+
+                raise ConfigError(
+                    "Alert output must not use "
+                    "the metrics output file"
+                )
+
+            if file_config["enabled"]:
+
+                if alert_path in protected_paths:
+
+                    raise ConfigError(
+                        "Alert output must not use "
+                        "the log file or its backup files"
+                    )
 
         # Apply validated YAML logging settings.
         configure_logging(config["logging"])

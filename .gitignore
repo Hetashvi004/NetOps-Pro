@@ -28,3 +28,4 @@ coverage.xml
 
 # Rotated log files
 *.log.[0-9]*
+/reports/day11/

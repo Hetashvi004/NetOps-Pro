@@ -13,6 +13,7 @@ from agents.config_validator import (
     validate_unknown_keys,
     validate_positive_integer,
     validate_number,
+    validate_percentage,
     validate_boolean,
     validate_string,
     validate_string_list,
@@ -104,6 +105,31 @@ DEFAULT_CONFIG = {
             ),
             "max_bytes": 5242880,
             "backup_count": 3,
+        },
+    },
+
+    "alerting": {
+        "enabled": False,
+        "output": str(
+            PROJECT_DIR / "reports" / "alerts.jsonl"
+        ),
+        "thresholds": {
+            "cpu": {
+                "warning": 70,
+                "critical": 90,
+            },
+            "memory": {
+                "warning": 75,
+                "critical": 90,
+            },
+            "disk": {
+                "warning": 80,
+                "critical": 95,
+            },
+            "swap": {
+                "warning": 70,
+                "critical": 90,
+            },
         },
     },
 }
@@ -344,6 +370,51 @@ def validate_logging_config(logging_config):
 
     file_config["path"] = log_path
 
+def validate_alerting_config(alerting_config):
+    """Validate infrastructure alerting settings."""
+
+    validate_boolean(
+        alerting_config["enabled"],
+        "alerting.enabled",
+    )
+
+    validate_string(
+        alerting_config["output"],
+        "alerting.output",
+    )
+
+    thresholds = alerting_config["thresholds"]
+
+    for metric in ("cpu", "memory", "disk", "swap"):
+
+        limits = thresholds[metric]
+
+        warning = limits["warning"]
+        critical = limits["critical"]
+
+        validate_percentage(
+            warning,
+            f"alerting.thresholds.{metric}.warning",
+        )
+
+        validate_percentage(
+            critical,
+            f"alerting.thresholds.{metric}.critical",
+        )
+
+        if warning >= critical:
+            raise ConfigError(
+                f"alerting.thresholds.{metric}.warning "
+                "must be less than critical"
+            )
+
+    output_path = Path(alerting_config["output"])
+
+    if not output_path.is_absolute():
+        output_path = PROJECT_DIR / output_path
+
+    alerting_config["output"] = output_path
+
 
 def validate_configuration(config):
     """Validate the complete monitoring configuration."""
@@ -367,6 +438,8 @@ def validate_configuration(config):
     validate_http_config(config["http"])
 
     validate_logging_config(config["logging"])
+
+    validate_alerting_config(config["alerting"])
 
     return config
 
