@@ -7,6 +7,8 @@
 ![Testing](https://img.shields.io/badge/Testing-Pytest-green)
 ![Version](https://img.shields.io/badge/Version-0.1.0-lightgrey)
 ![Status](https://img.shields.io/badge/Status-Active%20Development-blue)
+![Tests](https://img.shields.io/badge/tests-242%20passed-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-96.34%25-brightgreen)
 
 ## Overview
 
