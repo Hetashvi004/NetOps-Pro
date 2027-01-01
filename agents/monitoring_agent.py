@@ -6,6 +6,7 @@ import logging
 import signal
 import threading
 import time
+from agents.secrets_manager import SecretsManager
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -399,12 +400,30 @@ def run_agent(
 def main() -> None:
     """Initialize and run the monitoring agent."""
 
-    # Bootstrap logging for startup errors.
-    configure_logging()
+    try:
+
+        secrets_manager = SecretsManager()
+
+    except ConfigError as error:
+
+        configure_logging()
+
+        logger.error(
+            "Secret configuration error: %s",
+            error,
+        )
+
+        raise SystemExit(2) from error
+
+    # Protect startup logs as well.
+    configure_logging(
+        secrets_manager=secrets_manager,
+    )
 
     args = parse_arguments()
 
     try:
+
         config = load_config(args.config)
 
         settings = resolve_agent_settings(
@@ -470,7 +489,10 @@ def main() -> None:
                     )
 
         # Apply validated YAML logging settings.
-        configure_logging(config["logging"])
+        configure_logging(
+            config["logging"],
+            secrets_manager=secrets_manager,
+        )
 
     except ConfigError as error:
 
@@ -491,6 +513,11 @@ def main() -> None:
         raise SystemExit(2) from error
 
     register_signals()
+
+    logger.info(
+        "Configured secrets: %s",
+        len(secrets_manager.configured_names()),
+    )
 
     logger.info(
         "Configuration loaded from: %s",

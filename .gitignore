@@ -29,3 +29,13 @@ coverage.xml
 # Rotated log files
 *.log.[0-9]*
 /reports/day11/
+/reports/day12/
+
+# Local environment configuration and secrets
+.env
+.env.*
+!.env.example
+/reports/development/
+/reports/production/
+/logs/development/
+/logs/production/

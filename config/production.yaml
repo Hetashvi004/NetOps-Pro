@@ -1,0 +1,61 @@
+version: '1.0'
+agent:
+  interval: 30
+  count: null
+  output: reports/production/metrics.jsonl
+collectors:
+  max_workers: 4
+retry:
+  max_attempts: 3
+  base_delay: 0.5
+  max_delay: 3.0
+  jitter: true
+services:
+  timeout: 3
+  targets:
+  - ssh
+  - docker
+  - cron
+  - NetworkManager
+network:
+  tcp_timeout: 3.0
+  throughput_interval: 1.0
+  tcp_targets:
+  - host: 127.0.0.1
+    port: 22
+  - host: 127.0.0.1
+    port: 8080
+  dns_targets:
+  - google.com
+  - github.com
+http:
+  timeout: 5.0
+  endpoints:
+  - http://127.0.0.1:8080
+  - https://www.google.com
+  - https://github.com
+logging:
+  level: INFO
+  format: json
+  console: true
+  file:
+    enabled: true
+    path: logs/production/agent.log
+    max_bytes: 5242880
+    backup_count: 5
+alerting:
+  enabled: true
+  output: reports/production/alerts.jsonl
+  thresholds:
+    cpu:
+      warning: 80
+      critical: 95
+    memory:
+      warning: 75
+      critical: 90
+    disk:
+      warning: 80
+      critical: 95
+    swap:
+      warning: 70
+      critical: 90

@@ -4,6 +4,7 @@ import argparse
 
 from copy import deepcopy
 from pathlib import Path
+from agents.env_config import load_environment_overrides
 
 import yaml
 
@@ -444,8 +445,9 @@ def validate_configuration(config):
     return config
 
 
-def load_config(config_path: Path) -> dict:
-    """Load YAML, merge defaults and validate settings."""
+def load_config(config_path: Path, environ=None) -> dict:
+    """Load YAML, merge defaults and environment overrides,
+    and validate settings."""
 
     config_path = Path(config_path)
 
@@ -472,6 +474,15 @@ def load_config(config_path: Path) -> dict:
     merged = merge_configuration(
         DEFAULT_CONFIG,
         config,
+    )
+
+    environment_overrides = load_environment_overrides(
+        environ
+    )
+
+    merged = merge_configuration(
+        merged,
+        environment_overrides,
     )
 
     return validate_configuration(merged)

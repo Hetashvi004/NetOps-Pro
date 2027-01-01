@@ -6,6 +6,8 @@ import logging
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from agents.log_redaction import RedactingFormatter
+from agents.secrets_manager import SecretsManager
 
 
 LOGGER_NAMES = (
@@ -19,6 +21,7 @@ class JSONFormatter(logging.Formatter):
     """Convert log records into structured JSON."""
 
     def format(self, record):
+
         log_entry = {
             "timestamp": datetime.fromtimestamp(
                 record.created,
@@ -33,10 +36,19 @@ class JSONFormatter(logging.Formatter):
             "thread": record.threadName,
         }
 
-        if record.exc_info:
+        if record.exc_text:
+
+            log_entry["exception"] = record.exc_text
+
+        elif record.exc_info:
+
             log_entry["exception"] = self.formatException(
                 record.exc_info
             )
+
+        if record.stack_info:
+
+            log_entry["stack"] = record.stack_info
 
         return json.dumps(
             log_entry,
@@ -44,7 +56,7 @@ class JSONFormatter(logging.Formatter):
         )
 
 
-def configure_logging(config=None):
+def configure_logging(config=None, secrets_manager=None):
     """Configure logging for all NetOps-Pro components."""
 
     if config is None:
@@ -66,6 +78,15 @@ def configure_logging(config=None):
             "%(asctime)s | %(levelname)s | "
             "%(name)s | %(message)s"
         )
+
+    if secrets_manager is None:
+
+        secrets_manager = SecretsManager({})
+
+    formatter = RedactingFormatter(
+        formatter,
+        secrets_manager,
+    )
 
     handlers = []
 
